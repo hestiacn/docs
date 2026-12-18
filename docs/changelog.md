@@ -6,6 +6,89 @@ title: 版本更新日志
 ### 本项目中所有重大更新都将记录在此更新文档中。
 :::
 
+## [1.10.11] - 2026-12-18 服务版本发布
+
+### 安全
+
+- 将各 `PHP-FPM` 池相互隔离：`OPcache` 按池分离，套接字归属于 `www-data`，并且 `Apache2` 将 `.htaccess` 中的 `PHP` 处理器保留在域名自己的池上（Apache2 2.4.63 或更高版本）。`phpMyAdmin`、`phpPgAdmin` 和 `webmail` 使用的 `www` 池通过 `open_basedir`、私有临时文件夹和会话文件夹以及关闭 `OPcache` 加以限制。在装有 `nginx` 的服务器上，这些工具现在仅由 `nginx` 提供服务。升级会重建所有用户，并轮换 `phpMyAdmin SSO` 密钥以及 `phpMyAdmin`、`Roundcube` 和 `SnappyMail` 的密钥。当 Apache2 低于 2.4.63 或自定义模板缺少新的隔离设置时，会发出警告
+- 当 Web 模板需要域名并不存在的 PHP-FPM 池时直接失败，而不是复用先前处理过的域名的套接字。暂停和取消暂停域名时会先重新创建缺失的池
+- 将邮件域名配置文件夹（`conf/mail/<domain>`）设置为仅 root 可写。升级会修复现有邮件域名的权限，并将属于其他所有者的 Web 服务器配置文件移至升级备份中
+- 拒绝访问密钥和防火墙规则注释中的换行符和制表符，并且只从配置文件中读取 `KEY=value` 行，从而注释不能再添加设置。升级会警告注释包含多行的访问密钥
+- 以用户身份写入 Web 统计密码文件，从而使 `stats` 文件夹中的符号链接无法再将 root 的写入重定向
+- 拒绝 Apache 直接访问以 `.env` 开头的文件和 URL 路径；nginx 已在公共端口上阻止它们，但 Apache 后端在被直接访问时可能会暴露它们
+- 限制 Restic 暂存文件夹和配置文件的权限，这些文件包含密码哈希、私钥和数据库转储
+- 在 `v-restore-user`、`v-schedule-user-restore` 和备份下载页面中验证备份文件名 #5967
+- 在将访问密钥 ID 和 IP 地址写入 `auth.log` 之前进行验证，从而使失败的登录无法再向日志添加行
+- 恢复数据库时通过配置文件而不是命令行传递 MySQL root 密码
+- 快速安装程序下载文件时不跟随重定向
+- 在 `v-add-user-wp-cli` 中验证 WP-CLI 的 SHA-512 校验和，并且绝不以 root 身份运行 WP-CLI 安装程序 #6092
+- 在 `v-add-user-wp-cli`、`v-add-user-composer` 和 `v-change-user-php-cli` 中以用户身份写入 `.bash_aliases` 并创建 Composer 文件夹，仅当主文件夹属于 root 时才回退到 root #6095 #6103
+- 在新安装中禁用旧版 API。升级会警告 DNS 集群中的服务器，用户/密码和 `v-generate-api-key` 认证将在 1.11 中移除 #6149
+- 将 hestia-nginx 更新至 1.30.9 #6146
+- 将 hestia-nginx 中的 OpenSSL 更新至 3.5.10 #6105
+
+### 功能
+
+- 新增 `v-list-sys-inventory`：一次调用即可列出所有用户及其套餐、暂停状态和磁盘使用情况，以及他们的 Web、邮件和 DNS 域名和数据库 #6152
+- 新增 `v-list-sys-mail-queue` 用于列出邮件队列。`v-delete-sys-mail-queue` 现在还可以删除单条消息、冻结的退信（`bounces`）或整个队列（`all`）#6153
+- 为备份和增量备份列表添加排序和搜索功能，支持删除单个快照，并在顶部菜单中添加快照计数器 #5970
+- 当 Let's Encrypt 证书续期失败时通过电子邮件通知管理员，每次运行发送一封汇总邮件 #6124
+- 添加可选布局（`data/templates/email/layout.html`），将其包裹在 Hestia 发送的每封邮件周围 #6114
+- 允许在没有 DNS 集群的情况下使用 DNSSEC #6084
+- 将 sodium、pgsql、bz2、zlib 和 gd 编译进 hestia-php #6137
+- 在 WordPress 快速安装程序中提供阿拉伯语选项 #6100
+- 在 Hestia 升级期间升级 rclone #6083
+- 为软件包构建脚本添加按套餐的修订号 #6020
+
+### 变更
+
+- 对已暂停的 Web 域名返回 `503` 并附带 `Retry-After` 响应头 #6160
+- 将 Roundcube 的默认撰写模式设为 HTML #6151
+- 将每日 Hestia 自动更新分散在 01:00 至 06:55 之间，而不是在每台服务器上于 04:41 运行。升级仅移动仍使用旧默认时间的任务 #6067
+- 添加或删除 Web 域名时重新加载 nginx 而不是重启它，从而使面板不再断开连接 #6061
+- 在 DNS 集群从服务器上重新加载 bind 而不是重启它 #6026
+- 加快写入 DNS 区域和列出 DNS 记录的速度，此前在大型区域上需要数秒 #6086
+- 不向退信、邮件列表、批量邮件、垃圾邮件和其他自动回复发送自动回复（RFC 3834），并且每个发件人每天最多回复一次 #6109
+- 对本地提交和中继主机跳过 Exim 的 HELO 和 DNS 检查，从而使通过 `sendmail -bs` 或 `127.0.0.1` 发送邮件的应用程序不再被拒绝 #6112
+- 将 hestia-php 中的 PHP 更新至 8.5.14 #6173
+- 将 hestia-nginx 中的 PCRE2 更新至 10.50 #6173
+- 将 SnappyMail 更新至 3.3.3 #6096 #6104 #6148 #6173
+- 将 PHPMailer 更新至 7.5.0 #6097 #6132
+- 更新所有非主要依赖项 #6093 #6094 #6106
+
+### 错误修复
+
+- 拒绝包含在 nginx 配置中具有特殊含义字符（如 `;`、`{`、`}` 和 `$`）的 Web 域名重定向。这些字符此前被原样写入配置，导致 nginx 无法重启。请改用百分号编码（例如 `%3B`）#6169
+- 在 `v-add-web-domain-redirect` 中仅接受重定向状态码 301、302、303、307 和 308。此前接受任何数字，包括不执行重定向或导致 nginx 无法重启的状态码 #6169
+- 当邮件自带 `X-Spam-Status: No` 头时，将垃圾邮件移至 Spam 文件夹并跳过自动回复。此前仅检查第一个头。升级会更新现有的 Exim 配置 #6115
+- 在 Dovecot 2.4 中对邮箱路径使用 punycode 域名，从而使 IDN 域名的邮件能够再次投递。升级会重建邮件域名 #6157
+- 在 `v-restore-user` 中使用 `--binary-mode` 导入数据库转储并报告导入失败 #6164
+- 在 `v-*-fs-*` 命令中将相对路径转换为绝对路径 #6058 #6088
+- 在快速安装程序中先创建数据库再下载文件，从而使过长的数据库名称不再留下安装到一半的应用 #6128
+- 在 `v-delete-mail-domain-ssl` 中重启 Web 服务器，并在删除邮件域名时先移除 SSL 证书再处理邮件配置，从而使 nginx 不再无法重启 #6122
+- 当别名设置为 `0` 时不添加 `www` 别名 #6163
+- 修复在低于 1.25.1 的 nginx 上添加 Web 域名时的 grep 警告 #6172
+- 在 `v-add-domain`、`v-delete-domain`、`v-delete-web-domains`、`v-unsuspend-domain` 和 `v-unsuspend-web-domains` 中重新加载 PHP-FPM，从而使新池不再在手动重新加载之前返回 `503` #6071 #6076
+- 恢复 Web 域名时保留 `SSL_KEY_ALGO` #6144
+- 用户套餐变更时保留 `U_MAIL_SSL`，重新统计并在 `v-list-user` 和 `v-list-users` 的 JSON 输出中显示 #6108 #6111
+- 在 Web 域名成功续期后重置 Let's Encrypt 续期失败计数器，并重置邮件域名的计数器而不是 Web 域名的计数器 #6117
+- 在 Cron 菜单的工具提示中显示 cron 任务数量而不是 Web 域名数量 #6110
+- 当邮件域名启用了 SSL 时，邮件账户设置中的 webmail 链接使用 https，并在 webmail 被禁用时隐藏该链接 #6127
+- 发送 FTP 凭据时使用 `ftp_credentials` 邮件模板 #6116
+- 使 `v-add-sys-pma-sso` 中的 API 检查正常工作 #6120
+- 修复在 MySQL 8 上的 `v-add-sys-snappymail` #6167
+- 安装 ThirtyBees 1.7.0 所需的 `php-yaml` #6098
+- 修复在 PHP 函数（如 `system()`）被禁用时的 Roundcube 升级 #6070
+- 覆盖 Sury Apache2 服务的 `ProtectHome`，从而用户可以再次上传和更改文件 #6080
+- 修复 Ubuntu 26.04 上的 FTP 备份下载和 AppArmor 规则 #6085
+- 在 `v-run-cli-cmd` 中保留带空格的参数 #5749 #5856
+- 安装 Node.js 24 并确保 `v-update-sys-hestia-git` 中 npm 可用 #6134
+- 修复备份没有邮件账户的用户时的 tar 警告 #6079 #6087
+- 修复增量备份列表工具栏、列表为空时的错误以及备份类型的转义 #5968
+- 修复启用了 `partial_revokes` 的服务器上的 MySQL 数据库授权 #6063
+- 修复升级期间的 PostgreSQL 配置备份 #6057
+- 更正语言列表中阿拉伯语、克罗地亚语和老挝语的本族名称 #6099
+
 [1.10.10] - 2026-11-25 服务版本发布
 
 安全

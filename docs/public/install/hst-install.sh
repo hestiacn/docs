@@ -8,7 +8,7 @@
 #
 # Currently Supported Operating Systems:
 #
-# Debian 11, 12, 13
+# Debian 12, 13
 # Ubuntu 22.04, 24.04 26.04 LTS
 #
 # ======================================================== #
@@ -130,7 +130,7 @@ check_wget_curl() {
 
 # 在继续下载之前，请检查支持的操作系统
 # 如果检测到不支持的操作系统，则抛出错误消息。
-if [[ "$release" =~ ^(11|12|13|22.04|24.04|26.04)$ ]]; then
+if [[ "$release" =~ ^(12|13|22.04|24.04|26.04)$ ]]; then
 	check_wget_curl "$@"
 else
 	no_support_message
